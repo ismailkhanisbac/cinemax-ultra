@@ -206,7 +206,7 @@ fun HomeScreen(onOpen: (Item) -> Unit) {
         Text("CINEMAX ULTRA", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp,
             fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 10.dp))
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text("Search full movies") })
+            placeholder = { Text("Search movies & series") })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             itemsIndexed(chips) { i, c -> FilterChip(chip == i, { chip = i }, { Text(c.first) }) }
         }
@@ -237,12 +237,14 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
     var fav by remember { mutableStateOf(Store.isFav(id)) }
     var err by remember { mutableStateOf<String?>(null) }
     var eps by remember { mutableStateOf(emptyList<Episode>()) }
+    var ex by remember { mutableStateOf<Tmdb.Extras?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(id) {
         try {
             val i = item ?: Catalog.item(id)
             item = i
             if (i != null) {
+                try { if (i.provider == "TMDB") ex = Tmdb.extras(i) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
                 src = Catalog.sources(i)
                 try { eps = Catalog.episodes(i) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
             } else err = "Title not found"
@@ -279,6 +281,18 @@ fun DetailScreen(id: String, onBack: () -> Unit) {
                     }
                     if (x.ok) Button({ play(ctx, id, m.title, x.url) }) { Text("Play") }
                 }
+            }
+            ex?.let { ev ->
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ev.trailer?.let { k ->
+                        Button({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$k"))) }) { Text("Trailer") }
+                    }
+                    ev.link?.let { lk ->
+                        OutlinedButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lk))) }) { Text("Kahan dekhein") }
+                    }
+                }
+                Text(if (ev.where.isEmpty()) "Official streaming info abhi nahi mili" else "Streaming (" + ev.region + "): " + ev.where.joinToString(", "),
+                    color = Color.Gray, fontSize = 12.sp)
             }
             if (eps.isNotEmpty()) {
                 Text("Episodes (${eps.size}) · each is checked live when you tap Play; audio language is verified once playback starts",

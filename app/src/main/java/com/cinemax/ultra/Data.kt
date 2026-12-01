@@ -159,23 +159,56 @@ object Tmdb : Provider {
         }
     }
     private fun base() = HttpUrl.Builder().scheme("https").host("api.themoviedb.org").addPathSegment("3")
-    private fun toItem(o: JSONObject): Item {
+    data class Extras(val trailer: String?, val where: List<String>, val link: String?, val region: String)
+    private fun parse(id: String): Pair<String, String>? {
+        if (!id.startsWith("tmdb:")) return null
+        val p = id.removePrefix("tmdb:").split(":")
+        return if (p.size == 2) Pair(p[0], p[1]) else Pair("movie", p[0])
+    }
+    private fun toItem(o: JSONObject, forced: String? = null): Item {
+        val type = forced ?: o.optString("media_type").ifEmpty { "movie" }
         val pp = o.optString("poster_path")
-        return Item("tmdb:" + o.optInt("id"), o.optString("title"), o.optString("release_date").take(4),
+        val title = o.optString("title").ifEmpty { o.optString("name") }
+        val date = o.optString("release_date").ifEmpty { o.optString("first_air_date") }
+        return Item("tmdb:$type:" + o.optInt("id"), title, date.take(4),
             o.optString("overview"), o.optString("original_language"), name,
             if (pp.isNotEmpty() && pp != "null") "https://image.tmdb.org/t/p/w342$pp" else "")
     }
     override suspend fun search(text: String, filter: String, page: Int): List<Item> = withContext(Dispatchers.IO) {
         val u = base()
-        if (text.isBlank()) u.addPathSegment("trending").addPathSegment("movie").addPathSegment("week")
-        else u.addPathSegment("search").addPathSegment("movie").addQueryParameter("query", text)
+        if (text.isBlank()) u.addPathSegment("trending").addPathSegment("all").addPathSegment("week")
+        else u.addPathSegment("search").addPathSegment("multi").addQueryParameter("query", text)
         u.addQueryParameter("page", page.toString())
         val res = JSONObject(get(u)).getJSONArray("results")
-        (0 until res.length()).map { toItem(res.getJSONObject(it)) }
+        (0 until res.length()).map { res.getJSONObject(it) }
+            .filter { it.optString("media_type") == "movie" || it.optString("media_type") == "tv" }
+            .map { toItem(it) }
     }
     override suspend fun item(id: String): Item? = withContext(Dispatchers.IO) {
-        if (!id.startsWith("tmdb:")) return@withContext null
-        toItem(JSONObject(get(base().addPathSegment("movie").addPathSegment(id.removePrefix("tmdb:")))))
+        val (type, num) = parse(id) ?: return@withContext null
+        toItem(JSONObject(get(base().addPathSegment(type).addPathSegment(num))), type)
+    }
+    suspend fun extras(item: Item): Extras = withContext(Dispatchers.IO) {
+        val (type, num) = parse(item.id) ?: return@withContext Extras(null, emptyList(), null, "")
+        var trailer: String? = null
+        try {
+            val r = JSONObject(get(base().addPathSegment(type).addPathSegment(num).addPathSegment("videos"))).getJSONArray("results")
+            val l = (0 until r.length()).map { r.getJSONObject(it) }.filter { it.optString("site") == "YouTube" }
+            trailer = (l.firstOrNull { it.optString("type") == "Trailer" } ?: l.firstOrNull())?.optString("key")
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+        var names = emptyList<String>()
+        var link: String? = null
+        var region = ""
+        try {
+            val res = JSONObject(get(base().addPathSegment(type).addPathSegment(num).addPathSegment("watch").addPathSegment("providers"))).getJSONObject("results")
+            for (cc in listOf(java.util.Locale.getDefault().country, "IN", "US")) {
+                val c = res.optJSONObject(cc) ?: continue
+                val fl = c.optJSONArray("flatrate") ?: JSONArray()
+                val n = (0 until fl.length()).map { fl.getJSONObject(it).optString("provider_name") }
+                if (n.isNotEmpty()) { names = n; link = c.optString("link"); region = cc; break }
+            }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+        Extras(trailer, names, link, region)
     }
     override suspend fun sources(item: Item): List<Src> {
         val n = { t: String -> t.lowercase().replace(Regex("[^a-z0-9]"), "") }
