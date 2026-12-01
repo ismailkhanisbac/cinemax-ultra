@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CINEMAX ULTRA</title>
+<style>body{background:#000;color:#fff;font-family:sans-serif;max-width:480px;margin:auto;padding:16px}
+img{width:100%;border-radius:12px;background:#1a1a20;min-height:120px}
+a.b{display:block;text-align:center;padding:14px;margin:10px 0;border-radius:10px;background:#e50914;color:#fff;text-decoration:none;font-weight:bold}
+a.s{background:#222}p{color:#bbb;line-height:1.4}</style></head>
+<body>
+<img id="p" alt=""><h2 id="t">CINEMAX ULTRA</h2><p id="d"></p>
+<a class="b" id="o">Open in CINEMAX ULTRA</a>
+<a class="b s" id="i">Install CINEMAX ULTRA (APK)</a>
+<p style="font-size:12px">Already installed? Tap Open. Not installed? Install first, then come back to this page and tap Open.</p>
+<script>
+var q=new URLSearchParams(location.search),id=q.get('id');
+var owner=location.host.split('.')[0],repo=location.pathname.split('/')[1];
+document.getElementById('i').href='https://github.com/'+owner+'/'+repo+'/releases/latest/download/CINEMAX-ULTRA.apk';
+if(id){
+  document.getElementById('p').src='https://archive.org/services/img/'+encodeURIComponent(id);
+  document.getElementById('o').href='intent://item?p=archive&id='+encodeURIComponent(id)+'#Intent;scheme=cinemax;package=com.cinemax.ultra;end';
+  fetch('https://archive.org/metadata/'+encodeURIComponent(id)).then(function(r){return r.json()}).then(function(j){
+    var m=j.metadata||{};document.getElementById('t').textContent=m.title||id;
+    var d=m.description;if(Array.isArray(d))d=d[0];
+    document.getElementById('d').textContent=(d||'').replace(/<[^>]*>/g,' ').slice(0,400);
+  }).catch(function(){document.getElementById('t').textContent=id});
+}
+</script></body></html>
